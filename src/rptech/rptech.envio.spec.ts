@@ -122,6 +122,17 @@ describe('construirEnvio', () => {
     expect(e.revision_campos.voltaje_ln).toEqual({ confianza: 'alta', estado: 'auto' });
   });
 
+  it('envía el nombre del PDF en datos_originales para relacionar con el cliente', () => {
+    const conArchivo = fila({}, {
+      escaneo: { metadatos: { filename: 'CREARTE_03.pdf' } } as unknown as FilaReporte['escaneo'],
+    });
+    expect((construirEnvio(conArchivo, ESCANEO) as any).datos_originales.nombre_archivo).toBe('CREARTE_03.pdf');
+  });
+
+  it('sin nombre de archivo no agrega la clave', () => {
+    expect((construirEnvio(fila({}), ESCANEO) as any).datos_originales).not.toHaveProperty('nombre_archivo');
+  });
+
   it('nunca envía los ids de SIREP ni la empresa', () => {
     const e = construirEnvio(fila({}, { cliente_id: 'c-sirep', equipo_id: 'e-sirep', tecnico_perfil_id: 't-sirep' }), ESCANEO) as any;
     for (const k of ['cliente_id', 'equipo_id', 'tecnico_id', 'tecnico_perfil_id', 'sede_id', 'empresa_id']) {

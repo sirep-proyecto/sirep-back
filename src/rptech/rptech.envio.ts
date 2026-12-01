@@ -241,9 +241,20 @@ export function construirEnvio(fila: FilaReporte, escaneo: EscaneoEnvio) {
     revision_campos,
     revisado_por: fila.corregido_por ?? null,
     revisado_en: fila.fecha_correccion ?? null,
-    datos_originales: originales,
+    datos_originales: conNombreArchivo(originales, fila.escaneo?.metadatos?.filename),
     escaneo,
   };
+}
+
+/**
+ * Agrega el nombre del PDF ("CREARTE_03.pdf") para que RP-TECH relacione el
+ * reporte con el cliente: lo escribió quien escaneó, así que es una pista más
+ * fiable que el nombre leído de la letra manuscrita. Va en datos_originales
+ * porque el contrato acepta ahí cualquier dato, sin cambiar de versión.
+ */
+function conNombreArchivo(originales: Record<string, string>, nombre?: string | null): Record<string, string> {
+  const limpio = nombre?.trim();
+  return limpio ? { ...originales, nombre_archivo: limpio } : originales;
 }
 
 export type EnvioRptech = ReturnType<typeof construirEnvio>;
