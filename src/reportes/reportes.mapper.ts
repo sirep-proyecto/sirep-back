@@ -134,7 +134,8 @@ export interface FilaEscaneo {
   telegram_chat_id?: number | string | null;
   estado: EstadoEscaneo;
   creado_en: string;
-  metadatos?: { rutas_paginas?: string[] } | null;
+  // filename: nombre del PDF que se subió (p. ej. "CREARTE_03.pdf": cliente y correlativo).
+  metadatos?: { rutas_paginas?: string[]; filename?: string } | null;
 }
 
 export interface FilaReporte {
