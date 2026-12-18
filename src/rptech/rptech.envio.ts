@@ -17,13 +17,19 @@ import {
 } from '../ia-extractor/normalizacion';
 import { CampoContrato, FilaReporte, construirCampos, valorVigente } from '../reportes/reportes.mapper';
 
-export type TipoEscaneo = 'application/pdf' | 'image/jpeg' | 'image/png';
+export type TipoImagenEscaneo = 'image/jpeg' | 'image/png' | 'image/webp';
+export type TipoEscaneo = TipoImagenEscaneo;
+
+export interface ImagenEscaneoEnvio {
+  pagina: number;
+  tipo: TipoImagenEscaneo;
+  sha256: string;
+  contenido_base64: string;
+}
 
 export interface EscaneoEnvio {
-  tipo: TipoEscaneo;
-  sha256: string;
-  paginas: number | null;
-  contenido_base64: string;
+  paginas: number;
+  imagenes: ImagenEscaneoEnvio[];
 }
 
 export interface RepuestoEnvio {
@@ -68,11 +74,23 @@ export const NOMBRE_EN_CONTRATO: Record<string, string> = {
   firma_cliente: 'firma_cliente_presente',
 };
 
-/** Detecta el tipo real del archivo por sus primeros bytes (RP-TECH también lo revisa). */
-export function tipoDeArchivo(bytes: Uint8Array): TipoEscaneo | null {
-  if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) return 'application/pdf';
-  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
-  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png';
+/** Detecta el tipo real de la imagen por sus primeros bytes (JPG, PNG o WebP; ya no se envían PDF). */
+export function tipoDeArchivo(bytes: Uint8Array): TipoImagenEscaneo | null {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  if (bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png';
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return 'image/webp';
+  }
   return null;
 }
 
@@ -203,7 +221,7 @@ export function construirEnvio(fila: FilaReporte, escaneo: EscaneoEnvio) {
   }
 
   return {
-    version: 1,
+    version: 2,
     sirep_id: fila.id,
     numero_talonario: fila.numero_talonario ?? null,
     fecha: conRespaldo('fecha', v('fecha'), fechaIso(v('fecha'))),

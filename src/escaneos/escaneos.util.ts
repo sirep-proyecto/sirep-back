@@ -179,7 +179,7 @@ export async function validarImagen(buffer: Buffer): Promise<{ extension: string
     throw new BadRequestException({
       statusCode: 400,
       codigo: 'formato_no_admitido',
-      message: 'El archivo no es un PDF ni una imagen válida. Solo se aceptan PDF o fotos JPG, PNG o WebP (no Word ni otros formatos).',
+      message: 'El archivo no es una imagen válida. Solo se aceptan imágenes escaneadas en JPG, PNG o WebP (no PDF ni otros formatos).',
     });
   }
 }

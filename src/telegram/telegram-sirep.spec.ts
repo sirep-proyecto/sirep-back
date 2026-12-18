@@ -14,7 +14,7 @@ describe('Backend 2: Telegram Webhook y Respuestas', () => {
     message: {
       chat: { id: 999 },
       message_id: 1,
-      document: { file_id: 'file-123', file_name: '000845.pdf', mime_type: 'application/pdf', ...extra },
+      document: { file_id: 'file-123', file_name: '000845.jpg', mime_type: 'image/jpeg', ...extra },
     },
   });
 
@@ -107,7 +107,7 @@ describe('Backend 2: Telegram Webhook y Respuestas', () => {
 
       expect(telegramService.descargarArchivo).toHaveBeenCalledWith('file-123');
       expect(mockEscaneosService.procesarEscaneo).toHaveBeenCalledWith(
-        expect.objectContaining({ filename: '000845.pdf', mimetype: 'application/pdf', telegramChatId: 999 }),
+        expect.objectContaining({ filename: '000845.jpg', mimetype: 'image/jpeg', telegramChatId: 999 }),
       );
       const ultimo = enviar.mock.calls[enviar.mock.calls.length - 1];
       expect(ultimo[0]).toBe(999);
@@ -157,7 +157,14 @@ describe('Backend 2: Telegram Webhook y Respuestas', () => {
   });
 
   describe('TelegramService (archivos no válidos)', () => {
-    it('rechaza antes de descargar un documento que no es PDF ni imagen', async () => {
+    it('rechaza antes de descargar un documento que no es imagen (incluyendo PDF y Word)', async () => {
+      await telegramService.handleUpdate(
+        documento({ file_name: '000845.pdf', mime_type: 'application/pdf' }),
+      );
+      expect(telegramService.descargarArchivo).not.toHaveBeenCalled();
+      expect(enviar).toHaveBeenCalledWith(999, expect.stringContaining('Solo puedo procesar'));
+
+      enviar.mockClear();
       await telegramService.handleUpdate(
         documento({ file_name: 'informe.docx', mime_type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }),
       );
@@ -249,7 +256,7 @@ describe('Backend 2: Telegram Webhook y Respuestas', () => {
           chat: { id: 9999 },
           from: { username: 'intruso', first_name: 'Desconocido' },
           message_id: 10,
-          document: { file_id: 'file-123', file_name: '000845.pdf', mime_type: 'application/pdf' },
+          document: { file_id: 'file-123', file_name: '000845.jpg', mime_type: 'image/jpeg' },
         },
       });
 
@@ -273,7 +280,7 @@ describe('Backend 2: Telegram Webhook y Respuestas', () => {
           chat: { id: 1001 },
           from: { username: 'david_op' },
           message_id: 11,
-          document: { file_id: 'file-123', file_name: '000845.pdf', mime_type: 'application/pdf' },
+          document: { file_id: 'file-123', file_name: '000845.jpg', mime_type: 'image/jpeg' },
         },
       });
       expect(mockEscaneosService.procesarEscaneo).toHaveBeenCalledTimes(1);
@@ -284,7 +291,7 @@ describe('Backend 2: Telegram Webhook y Respuestas', () => {
           chat: { id: 2002 },
           from: { username: 'Valentino' },
           message_id: 12,
-          document: { file_id: 'file-123', file_name: '000845.pdf', mime_type: 'application/pdf' },
+          document: { file_id: 'file-123', file_name: '000845.jpg', mime_type: 'image/jpeg' },
         },
       });
       expect(mockEscaneosService.procesarEscaneo).toHaveBeenCalledTimes(2);

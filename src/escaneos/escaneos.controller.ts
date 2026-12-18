@@ -43,7 +43,7 @@ export class EscaneosController {
   }
 
   /**
-   * Sube UN reporte (un PDF de 1 a MAX_PAGINAS_REPORTE páginas, o una foto JPG/PNG/WebP).
+   * Sube UN reporte escaneado como imagen (JPG, PNG o WebP). Ya no se admiten PDFs.
    * La página sube varios archivos con una petición por archivo.
    *
    * multipart/form-data, requiere `Authorization: Bearer <token>`:
@@ -85,7 +85,7 @@ export class EscaneosController {
       throw new BadRequestException({
         statusCode: 400,
         codigo: 'falta_archivo',
-        message: 'No se recibió ningún archivo. Selecciona un PDF o una foto del reporte.',
+        message: 'No se recibió ningún archivo. Selecciona una imagen escaneada del reporte (JPG, PNG o WebP).',
       });
     }
     const remitente = req?.usuario?.nombre || req?.usuario?.email || enviadoPor || 'web';

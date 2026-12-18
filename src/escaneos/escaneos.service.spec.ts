@@ -238,34 +238,29 @@ describe('EscaneosService', () => {
     expect(inserts.escaneos[0]).toMatchObject({ huella: calcularHuellaSHA256(png), paginas: 1, telegram_chat_id: 777 });
   });
 
-  it('un PDF de dos páginas guarda su original y sus dos imágenes, y lee cada página con la IA', async () => {
-    (renderizarPaginasPDF as jest.Mock).mockResolvedValue([png, png]);
+  it('rechaza archivos PDF al subir con 400 formato_no_admitido sin guardar en Storage ni llamar a la IA', async () => {
     const pdf = Buffer.from('%PDF-1.7 contenido de prueba');
+    const err = await service
+      .procesarEscaneo({ buffer: pdf, filename: '000845.pdf', mimetype: 'application/pdf' })
+      .catch((e) => e);
 
-    const r = await service.procesarEscaneo({ buffer: pdf, filename: '000845.pdf', mimetype: 'application/pdf' });
-
-    expect(upload).toHaveBeenCalledTimes(3);
-    const rutas = upload.mock.calls.map((c) => c[0] as string);
-    expect(rutas[0]).toMatch(/_orig\.pdf$/);
-    expect(rutas[1]).toMatch(/_pag_1\.webp$/);
-    expect(rutas[2]).toMatch(/_pag_2\.webp$/);
-    expect(upload.mock.calls[0][1]).toBe(pdf); // el original va tal cual, sin comprimir
-    // Las páginas se guardan como WebP (cabecera RIFF....WEBP), no como el PNG renderizado
-    const pagina = upload.mock.calls[1][1] as Buffer;
-    expect(pagina.subarray(0, 4).toString()).toBe('RIFF');
-    expect(pagina.subarray(8, 12).toString()).toBe('WEBP');
-    expect(upload.mock.calls[1][2]).toEqual(expect.objectContaining({ contentType: 'image/webp' }));
-    expect(lector.leer).toHaveBeenCalledTimes(2);
-    expect(r.totalPaginas).toBe(2);
-    expect(r.rutasPaginas).toHaveLength(2);
-    expect(r.metricasIA.tokensEntrada).toBe(2000);
-    expect(inserts.escaneos[0].paginas).toBe(2);
+    expect(err).toBeInstanceOf(BadRequestException);
+    expect(err.getStatus()).toBe(400);
+    expect(err.getResponse()).toMatchObject({ statusCode: 400, codigo: 'formato_no_admitido' });
+    expect(upload).not.toHaveBeenCalled();
+    expect(lector.leer).not.toHaveBeenCalled();
   });
 
-  it('la copia que recibe la IA es una imagen JPEG, nunca el PDF (así sirve para OpenAI y Gemini)', async () => {
-    (renderizarPaginasPDF as jest.Mock).mockResolvedValue([png]);
-    await service.procesarEscaneo({ buffer: Buffer.from('%PDF-1.7 x'), filename: '000845.pdf' });
+  it('guarda la imagen subida como WebP liviano en Storage y pasa una copia JPEG a la IA', async () => {
+    const r = await service.procesarEscaneo({ buffer: png, filename: '000845.png' });
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(upload.mock.calls[0][0]).toMatch(/_pag_1\.webp$/);
+    const guardado = upload.mock.calls[0][1] as Buffer;
+    expect(guardado.subarray(0, 4).toString()).toBe('RIFF');
+    expect(guardado.subarray(8, 12).toString()).toBe('WEBP');
+    expect(upload.mock.calls[0][2]).toEqual(expect.objectContaining({ contentType: 'image/webp' }));
     expect((lector.leer as jest.Mock).mock.calls[0][1]).toBe('image/jpeg');
+    expect(r.rutasPaginas).toHaveLength(1);
   });
 
   it('usa el N° leído por el modelo cuando el envío no lo traía', async () => {
@@ -285,16 +280,14 @@ describe('EscaneosService', () => {
 
   it('si el proveedor de IA falla devuelve LecturaIAError, no crea registros y limpia Storage', async () => {
     (lector.leer as jest.Mock).mockRejectedValue(new Error('[gemini] HTTP 429: cuota'));
-    (renderizarPaginasPDF as jest.Mock).mockResolvedValue([png, png]);
 
     await expect(
-      service.procesarEscaneo({ buffer: Buffer.from('%PDF-1.7 x'), filename: '000845.pdf' }),
+      service.procesarEscaneo({ buffer: png, filename: '000845.png' }),
     ).rejects.toBeInstanceOf(LecturaIAError);
 
     expect(inserts.escaneos).toBeUndefined();
     expect(inserts.reportes).toBeUndefined();
-    expect(remove).toHaveBeenCalledWith(expect.arrayContaining([expect.stringMatching(/_orig\.pdf$/)]));
-    expect(remove.mock.calls[0][0]).toHaveLength(3);
+    expect(remove).toHaveBeenCalledWith([expect.stringMatching(/_pag_1\.webp$/)]);
   });
 
   it('sin proveedor de IA configurado falla antes de subir cualquier archivo', async () => {
