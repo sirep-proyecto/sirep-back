@@ -11,7 +11,13 @@ import {
   tipoDeArchivo,
 } from './rptech.envio';
 
-const ESCANEO = { tipo: 'application/pdf' as const, sha256: 'a'.repeat(64), paginas: 1, contenido_base64: 'JVBERi0=' };
+const ESCANEO = {
+  paginas: 2,
+  imagenes: [
+    { pagina: 1, tipo: 'image/webp' as const, sha256: 'a'.repeat(64), contenido_base64: 'UklGRg==' },
+    { pagina: 2, tipo: 'image/jpeg' as const, sha256: 'b'.repeat(64), contenido_base64: '/9j/4A==' },
+  ],
+};
 
 function fila(valores: Record<string, unknown>, extra: Partial<FilaReporte> = {}): FilaReporte {
   const campos: Record<string, CampoGuardado> = Object.fromEntries(
@@ -88,10 +94,11 @@ describe('Conversión al contrato de RP-TECH', () => {
     expect(armarRepuestos('Venta', null, 'Damper', 'uno').ok).toBe(false); // cantidad ilegible
   });
 
-  it('tipo real del archivo por sus primeros bytes', () => {
-    expect(tipoDeArchivo(Buffer.from('%PDF-1.7'))).toBe('application/pdf');
+  it('tipo real de imagen por sus primeros bytes (rechaza PDF)', () => {
     expect(tipoDeArchivo(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBe('image/jpeg');
     expect(tipoDeArchivo(Buffer.from([0x89, 0x50, 0x4e, 0x47]))).toBe('image/png');
+    expect(tipoDeArchivo(Buffer.from('RIFF\x00\x00\x00\x00WEBPVP8 '))).toBe('image/webp');
+    expect(tipoDeArchivo(Buffer.from('%PDF-1.7'))).toBeNull();
     expect(tipoDeArchivo(Buffer.from('hola'))).toBeNull();
   });
 });
@@ -110,7 +117,7 @@ describe('construirEnvio', () => {
       ESCANEO,
     );
     expect(e).toMatchObject({
-      version: 1, sirep_id: 'sirep-1', numero_talonario: '004512', fecha: '2025-08-14',
+      version: 2, sirep_id: 'sirep-1', numero_talonario: '004512', fecha: '2025-08-14',
       cliente_texto: 'Textiles Andinos SAC', equipo_texto: 'DTG 1000', tecnico_texto: 'J. Quispe',
       estado_equipo: 'inoperativo', limpieza: 'sucio', estado_cabezales: 'regular', sistema_proteccion: 'estabilizador',
       voltaje_ln: 220, voltaje_lt: 221, voltaje_nt: 1.5, hora_llegada: '10:05', hora_salida: '12:40',

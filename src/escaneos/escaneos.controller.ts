@@ -44,6 +44,7 @@ export class EscaneosController {
 
   /**
    * Sube UN reporte (un PDF de 1 a MAX_PAGINAS_REPORTE páginas, o una foto JPG/PNG/WebP).
+   * Solo se guardan las páginas en WebP: el PDF o la foto original no se guardan (ahorra Storage).
    * La página sube varios archivos con una petición por archivo.
    *
    * multipart/form-data, requiere `Authorization: Bearer <token>`:

@@ -69,7 +69,7 @@ const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY
 
 const { data: filas, error } = await supabase
   .from('reportes')
-  .select('*, escaneo:escaneos(id, ruta_original, paginas, enviado_por, estado, creado_en)')
+  .select('*, escaneo:escaneos(id, ruta_original, paginas, enviado_por, estado, creado_en, metadatos)')
   .eq('empresa_id', EMPRESA_POR_DEFECTO)
   .eq('origen', 'historico')
   .order('creado_en', { ascending: true })
@@ -96,7 +96,10 @@ for (const fila of filas ?? []) {
   cuenta.listos++;
 
   if (dryRun) {
-    const prueba = envio.construirEnvio(fila, { tipo: 'application/pdf', sha256: '0'.repeat(64), paginas: 1, contenido_base64: '' });
+    const prueba = envio.construirEnvio(fila, {
+      paginas: 1,
+      imagenes: [{ pagina: 1, tipo: 'image/webp', sha256: '0'.repeat(64), contenido_base64: '' }],
+    });
     const sinFormato = Object.keys(prueba.datos_originales);
     console.log(`[DRY-RUN] N° ${numero} se enviaría.${sinFormato.length ? ` Sin formato (van en datos_originales): ${sinFormato.join(', ')}` : ''}`);
     continue;

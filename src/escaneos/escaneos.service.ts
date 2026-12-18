@@ -286,39 +286,25 @@ export class EscaneosService {
       return cambioAEmpresa;
     };
 
-    // 4. Una imagen por página. Se hace antes de subir para rechazar PDF dañados o demasiado largos sin dejar rastro.
-    const esPdf = esPDF(buffer);
+    // 4. Una imagen por página. Un PDF (anverso y reverso, hasta MAX_PAGINAS_REPORTE páginas) se
+    //    convierte a imágenes; una foto JPG, PNG o WebP es su única página. Se hace antes de subir
+    //    para rechazar archivos dañados o demasiado largos sin dejar rastro.
     let imagenesPaginas: Buffer[];
-    let extensionOriginal = 'pdf';
-    let mimetypeOriginal = 'application/pdf';
-
-    if (esPdf) {
+    if (esPDF(buffer)) {
       imagenesPaginas = await renderizarPaginasPDF(buffer);
     } else {
-      const formato = await validarImagen(buffer);
-      extensionOriginal = formato.extension;
-      mimetypeOriginal = formato.mimetype;
+      await validarImagen(buffer);
       imagenesPaginas = [buffer];
     }
     const totalPaginas = imagenesPaginas.length;
 
-    // 5. Guardar el original sin comprimir y las imágenes de cada página
+    // 5. Solo se guardan las páginas en WebP liviano: el PDF o la foto original NO se guardan,
+    //    para no saturar Storage. La primera página hace de "original" del escaneo.
     const base = `${empresaId}/${Date.now()}_${numeroReporte || 'sin_num'}`;
-    const rutaOriginal = `${base}_orig.${extensionOriginal}`;
     const subidos: string[] = [];
-
-    await this.subirArchivo(rutaOriginal, buffer, mimetypeOriginal);
-    subidos.push(rutaOriginal);
-
-    // Una foto ya ES su única página: no se duplica en Storage
     const rutasPaginas: string[] = [];
     try {
       for (let i = 0; i < imagenesPaginas.length; i++) {
-        if (!esPdf) {
-          rutasPaginas.push(rutaOriginal);
-          continue;
-        }
-        // Las páginas se guardan en WebP (mucho más livianas que PNG); el original queda intacto.
         const ruta = `${base}_pag_${i + 1}.webp`;
         await this.subirArchivo(ruta, await paginaParaGuardar(imagenesPaginas[i]), 'image/webp');
         subidos.push(ruta);
@@ -328,6 +314,7 @@ export class EscaneosService {
       await this.limpiarStorage(subidos);
       throw err;
     }
+    const rutaOriginal = rutasPaginas[0];
 
     try {
       // 6. Lectura con el modelo, página por página, inyectando el contexto de correcciones aprendidas

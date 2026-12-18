@@ -238,23 +238,25 @@ describe('EscaneosService', () => {
     expect(inserts.escaneos[0]).toMatchObject({ huella: calcularHuellaSHA256(png), paginas: 1, telegram_chat_id: 777 });
   });
 
-  it('un PDF de dos páginas guarda su original y sus dos imágenes, y lee cada página con la IA', async () => {
+  it('un PDF de dos páginas guarda solo sus dos imágenes WebP (no el PDF) y lee cada página con la IA', async () => {
     (renderizarPaginasPDF as jest.Mock).mockResolvedValue([png, png]);
     const pdf = Buffer.from('%PDF-1.7 contenido de prueba');
 
     const r = await service.procesarEscaneo({ buffer: pdf, filename: '000845.pdf', mimetype: 'application/pdf' });
 
-    expect(upload).toHaveBeenCalledTimes(3);
+    // El PDF no se guarda: pesa mucho y RP-TECH recibe las páginas en WebP.
+    expect(upload).toHaveBeenCalledTimes(2);
     const rutas = upload.mock.calls.map((c) => c[0] as string);
-    expect(rutas[0]).toMatch(/_orig\.pdf$/);
-    expect(rutas[1]).toMatch(/_pag_1\.webp$/);
-    expect(rutas[2]).toMatch(/_pag_2\.webp$/);
-    expect(upload.mock.calls[0][1]).toBe(pdf); // el original va tal cual, sin comprimir
+    expect(rutas[0]).toMatch(/_pag_1\.webp$/);
+    expect(rutas[1]).toMatch(/_pag_2\.webp$/);
+    expect(rutas.some((ruta) => ruta.endsWith('.pdf'))).toBe(false);
+    // La primera página hace de original del escaneo
+    expect(inserts.escaneos[0].ruta_original).toBe(rutas[0]);
     // Las páginas se guardan como WebP (cabecera RIFF....WEBP), no como el PNG renderizado
-    const pagina = upload.mock.calls[1][1] as Buffer;
+    const pagina = upload.mock.calls[0][1] as Buffer;
     expect(pagina.subarray(0, 4).toString()).toBe('RIFF');
     expect(pagina.subarray(8, 12).toString()).toBe('WEBP');
-    expect(upload.mock.calls[1][2]).toEqual(expect.objectContaining({ contentType: 'image/webp' }));
+    expect(upload.mock.calls[0][2]).toEqual(expect.objectContaining({ contentType: 'image/webp' }));
     expect(lector.leer).toHaveBeenCalledTimes(2);
     expect(r.totalPaginas).toBe(2);
     expect(r.rutasPaginas).toHaveLength(2);
@@ -293,8 +295,8 @@ describe('EscaneosService', () => {
 
     expect(inserts.escaneos).toBeUndefined();
     expect(inserts.reportes).toBeUndefined();
-    expect(remove).toHaveBeenCalledWith(expect.arrayContaining([expect.stringMatching(/_orig\.pdf$/)]));
-    expect(remove.mock.calls[0][0]).toHaveLength(3);
+    expect(remove).toHaveBeenCalledWith(expect.arrayContaining([expect.stringMatching(/_pag_2\.webp$/)]));
+    expect(remove.mock.calls[0][0]).toHaveLength(2);
   });
 
   it('sin proveedor de IA configurado falla antes de subir cualquier archivo', async () => {

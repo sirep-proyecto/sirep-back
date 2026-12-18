@@ -1,6 +1,6 @@
 # Contrato de importación del histórico SIREP → RP-TECH
 
-**Versión:** 1 (borrador para revisar con Miguel Quijano). Revisado contra el código de `sirep-back` del 16/11.
+**Versión:** 2 (envío de imágenes escaneadas por página en lugar de PDF).
 **Estado:** el lado de RP-TECH ya está hecho (migración `20261116100000_historico.sql` y función `importar-historico`), con el talonario opcional (sección 9, opción a).
 **Va en:** `docs/contrato-historico.md`, igual en los dos repos.
 **Aprueba:** el coordinador del proyecto. Cualquier cambio sube la versión.
@@ -125,19 +125,24 @@ SIREP arma la lista así:
 
 `revision_campos` es la «confianza por campo» del documento del sprint. SIREP ya la guarda en `campos_extraidos`. La pantalla Histórico marca los campos con confianza `baja` o con estado `ilegible`.
 
-### Escaneo
+### Escaneo (imágenes por página, sin PDF)
 
 | SIREP | Contrato |
 |---|---|
-| El archivo de `escaneos.ruta_original` | `escaneo.contenido_base64` |
-| El tipo del archivo original | `escaneo.tipo`: `application/pdf`, `image/jpeg` o `image/png` (por Telegram también llegan fotos) |
-| `escaneos.huella` | `escaneo.sha256`: ya es el SHA-256 del archivo original (`calcularHuellaSHA256`), en hexadecimal y minúsculas |
-| `escaneos.paginas` | `escaneo.paginas` |
+| Cantidad de imágenes enviadas | `escaneo.paginas` |
+| Arreglo ordenado de imágenes (`metadatos.rutas_paginas`) | `escaneo.imagenes`: arreglo de `{ pagina, tipo, sha256, contenido_base64 }` |
+| Número de página (1, 2, …) | `escaneo.imagenes[i].pagina` |
+| Formato de cada imagen | `escaneo.imagenes[i].tipo`: `image/webp` (SIREP convierte a WebP toda página que no lo sea; RP-TECH acepta `image/webp` o `image/jpeg`, **no PNG ni PDF**). Todas las páginas del mismo tipo |
+| SHA-256 de los bytes de cada imagen enviada | `escaneo.imagenes[i].sha256` (hexadecimal en minúsculas) |
+| Bytes de cada imagen en base64 | `escaneo.imagenes[i].contenido_base64` |
 | `escaneos.numero_reporte` | Se ignora; manda `numero_talonario` |
 
-- RP-TECH vuelve a calcular el SHA-256. Si no coincide con el enviado, rechaza el reporte.
-- RP-TECH revisa también los primeros bytes del archivo: un `tipo` que no coincide con el contenido se rechaza.
-- Guarda el archivo en el bucket privado `historicos`.
+- RP-TECH vuelve a calcular el SHA-256 de cada imagen. Si no coincide con el enviado, rechaza el reporte.
+- RP-TECH revisa también los primeros bytes de cada imagen: un `tipo` que no coincide con el contenido se rechaza.
+- De 1 a 20 páginas, y como máximo 10 MB por petición con todas las páginas en base64.
+- `escaneo.paginas` y `escaneo.imagenes[i].pagina` son informativos: RP-TECH toma el orden del arreglo y los ignora.
+- Un reenvío del mismo `sirep_id` responde `ya_existia` sin volver a guardar las imágenes.
+- Guarda las imágenes livianas en el bucket privado `historicos` en lugar del PDF pesado.
 
 ### Lo que no se envía
 
@@ -157,7 +162,7 @@ SIREP arma la lista así:
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "sirep_id": "3f6c1e2a-9b7d-4c1e-8a5f-2d4b6c8e0f12",
   "numero_talonario": "004512",
   "fecha": "2025-08-14",
@@ -202,10 +207,21 @@ SIREP arma la lista así:
   "revisado_en": "2026-11-16T10:30:00-05:00",
   "datos_originales": { "tinta_leida": "orig. epson" },
   "escaneo": {
-    "tipo": "application/pdf",
-    "sha256": "9f2b…c41a",
-    "paginas": 1,
-    "contenido_base64": "JVBERi0xLjcK…"
+    "paginas": 2,
+    "imagenes": [
+      {
+        "pagina": 1,
+        "tipo": "image/webp",
+        "sha256": "9f2b…c41a",
+        "contenido_base64": "UklGR…"
+      },
+      {
+        "pagina": 2,
+        "tipo": "image/webp",
+        "sha256": "4a1c…e802",
+        "contenido_base64": "UklGR…"
+      }
+    ]
   }
 }
 ```

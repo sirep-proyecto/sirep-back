@@ -8,8 +8,9 @@
  */
 import { createHash } from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { esPDF, paginaParaGuardar, renderizarPaginasPDF } from '../escaneos/escaneos.util';
 import { FilaReporte } from '../reportes/reportes.mapper';
-import { EscaneoEnvio, construirEnvio, tipoDeArchivo } from './rptech.envio';
+import { EscaneoEnvio, ImagenEscaneoEnvio, construirEnvio, tipoDeArchivo } from './rptech.envio';
 
 export const BUCKET_ESCANEOS = 'escaneos-originales';
 
@@ -31,20 +32,93 @@ export function configDesdeEntorno(env: Record<string, string | undefined> = pro
   return url && clave ? { url, clave } : null;
 }
 
-async function leerEscaneo(client: SupabaseClient, fila: FilaReporte): Promise<EscaneoEnvio | string> {
-  const ruta = fila.escaneo?.ruta_original;
-  if (!ruta) return 'El reporte no tiene escaneo original';
-  const { data, error } = await client.storage.from(BUCKET_ESCANEOS).download(ruta);
-  if (error || !data) return `No se pudo descargar el escaneo: ${error?.message ?? 'sin datos'}`;
-  const bytes = Buffer.from(await data.arrayBuffer());
+function construirImagenEnvio(pagina: number, bytes: Buffer): ImagenEscaneoEnvio | string {
   const tipo = tipoDeArchivo(bytes);
-  if (!tipo) return 'El escaneo no es PDF, JPG ni PNG';
+  if (!tipo) return `La página ${pagina} del escaneo no es una imagen válida (JPG, PNG o WebP)`;
   return {
+    pagina,
     tipo,
-    // Se calcula sobre lo que se envía, así coincide siempre con lo que RP-TECH recibe.
+    // Se calcula sobre la imagen que se envía, así coincide siempre con lo que RP-TECH recibe.
     sha256: createHash('sha256').update(bytes).digest('hex'),
-    paginas: fila.escaneo?.paginas ?? null,
     contenido_base64: bytes.toString('base64'),
+  };
+}
+
+async function descargarRutasComoImagenes(
+  client: SupabaseClient,
+  rutas: string[],
+): Promise<ImagenEscaneoEnvio[] | string> {
+  const imagenes: ImagenEscaneoEnvio[] = [];
+
+  for (const ruta of rutas) {
+    const { data, error } = await client.storage.from(BUCKET_ESCANEOS).download(ruta);
+    if (error || !data) {
+      return `No se pudo descargar la imagen del escaneo (${ruta}): ${error?.message ?? 'sin datos'}`;
+    }
+    const bytes = Buffer.from(await data.arrayBuffer());
+
+    if (esPDF(bytes)) {
+      try {
+        const renderizadas = await renderizarPaginasPDF(bytes);
+        for (const pngPagina of renderizadas) {
+          const webp = await paginaParaGuardar(pngPagina);
+          const img = construirImagenEnvio(imagenes.length + 1, webp);
+          if (typeof img === 'string') return img;
+          imagenes.push(img);
+        }
+      } catch (e) {
+        return `No se pudo convertir el escaneo histórico a imágenes: ${(e as Error).message}`;
+      }
+      continue;
+    }
+
+    // RP-TECH recibe las páginas en WebP (o JPEG). Una foto antigua guardada tal cual (PNG o JPG,
+    // a veces de varios MB) se convierte a WebP liviano antes de enviarla.
+    let pagina: Buffer = bytes;
+    if (tipoDeArchivo(bytes) !== 'image/webp') {
+      try {
+        pagina = await paginaParaGuardar(bytes);
+      } catch (e) {
+        return `No se pudo convertir la página ${imagenes.length + 1} a WebP: ${(e as Error).message}`;
+      }
+    }
+    const img = construirImagenEnvio(imagenes.length + 1, pagina);
+    if (typeof img === 'string') return img;
+    imagenes.push(img);
+  }
+
+  return imagenes.length > 0 ? imagenes : 'El reporte no tiene imágenes escaneadas';
+}
+
+/**
+ * Descarga las imágenes escaneadas del reporte (priorizando `metadatos.rutas_paginas` en WebP)
+ * para nunca enviar un PDF pesado a RP-TECH. Si un reporte histórico antiguo solo conservara
+ * un PDF en `ruta_original`, lo rasteriza a imágenes WebP antes de enviarlo.
+ */
+async function leerEscaneo(client: SupabaseClient, fila: FilaReporte): Promise<EscaneoEnvio | string> {
+  const rutasPaginas = (fila.escaneo?.metadatos?.rutas_paginas ?? []).filter(
+    (r): r is string => typeof r === 'string' && r.trim() !== '',
+  );
+  const original = fila.escaneo?.ruta_original?.trim() || null;
+
+  if (rutasPaginas.length === 0 && !original) {
+    return 'El reporte no tiene imágenes escaneadas';
+  }
+
+  let resultado =
+    rutasPaginas.length > 0
+      ? await descargarRutasComoImagenes(client, rutasPaginas)
+      : await descargarRutasComoImagenes(client, [original!]);
+
+  if (typeof resultado === 'string' && rutasPaginas.length > 0 && original && !rutasPaginas.includes(original)) {
+    resultado = await descargarRutasComoImagenes(client, [original]);
+  }
+
+  if (typeof resultado === 'string') return resultado;
+
+  return {
+    paginas: resultado.length,
+    imagenes: resultado,
   };
 }
 
