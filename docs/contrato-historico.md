@@ -132,13 +132,16 @@ SIREP arma la lista así:
 | Cantidad de imágenes enviadas | `escaneo.paginas` |
 | Arreglo ordenado de imágenes (`metadatos.rutas_paginas`) | `escaneo.imagenes`: arreglo de `{ pagina, tipo, sha256, contenido_base64 }` |
 | Número de página (1, 2, …) | `escaneo.imagenes[i].pagina` |
-| Formato de cada imagen | `escaneo.imagenes[i].tipo`: `image/webp`, `image/jpeg` o `image/png` (**ya no se envía `application/pdf`**) |
+| Formato de cada imagen | `escaneo.imagenes[i].tipo`: `image/webp` (SIREP convierte a WebP toda página que no lo sea; RP-TECH acepta `image/webp` o `image/jpeg`, **no PNG ni PDF**). Todas las páginas del mismo tipo |
 | SHA-256 de los bytes de cada imagen enviada | `escaneo.imagenes[i].sha256` (hexadecimal en minúsculas) |
 | Bytes de cada imagen en base64 | `escaneo.imagenes[i].contenido_base64` |
 | `escaneos.numero_reporte` | Se ignora; manda `numero_talonario` |
 
 - RP-TECH vuelve a calcular el SHA-256 de cada imagen. Si no coincide con el enviado, rechaza el reporte.
-- RP-TECH revisa también los primeros bytes de cada imagen (`image/webp`, `image/jpeg` o `image/png`): un `tipo` que no coincide con el contenido se rechaza.
+- RP-TECH revisa también los primeros bytes de cada imagen: un `tipo` que no coincide con el contenido se rechaza.
+- De 1 a 20 páginas, y como máximo 10 MB por petición con todas las páginas en base64.
+- `escaneo.paginas` y `escaneo.imagenes[i].pagina` son informativos: RP-TECH toma el orden del arreglo y los ignora.
+- Un reenvío del mismo `sirep_id` responde `ya_existia` sin volver a guardar las imágenes.
 - Guarda las imágenes livianas en el bucket privado `historicos` en lugar del PDF pesado.
 
 ### Lo que no se envía

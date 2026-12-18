@@ -29,6 +29,7 @@ import {
   fusionarLecturas,
   normalizarFecha,
   optimizarParaIA,
+  renderizarPaginasPDF,
   validarImagen,
 } from './escaneos.util';
 
@@ -285,28 +286,35 @@ export class EscaneosService {
       return cambioAEmpresa;
     };
 
-    // 4. Solo se aceptan imágenes escaneadas (JPG, PNG o WebP); se rechazan PDFs antes de subir nada.
+    // 4. Una imagen por página. Un PDF (anverso y reverso, hasta MAX_PAGINAS_REPORTE páginas) se
+    //    convierte a imágenes; una foto JPG, PNG o WebP es su única página. Se hace antes de subir
+    //    para rechazar archivos dañados o demasiado largos sin dejar rastro.
+    let imagenesPaginas: Buffer[];
     if (esPDF(buffer)) {
-      throw new BadRequestException({
-        statusCode: 400,
-        codigo: 'formato_no_admitido',
-        message: 'Ya no se admiten archivos PDF. Sube las imágenes escaneadas en formato JPG, PNG o WebP.',
-      });
+      imagenesPaginas = await renderizarPaginasPDF(buffer);
+    } else {
+      await validarImagen(buffer);
+      imagenesPaginas = [buffer];
     }
-    await validarImagen(buffer);
-    const imagenesPaginas: Buffer[] = [buffer];
-    const totalPaginas = 1;
+    const totalPaginas = imagenesPaginas.length;
 
-    // 5. Guardar la imagen en WebP liviano para no saturar Storage ni la BD
+    // 5. Solo se guardan las páginas en WebP liviano: el PDF o la foto original NO se guardan,
+    //    para no saturar Storage. La primera página hace de "original" del escaneo.
     const base = `${empresaId}/${Date.now()}_${numeroReporte || 'sin_num'}`;
-    const rutaOriginal = `${base}_pag_1.webp`;
     const subidos: string[] = [];
     const rutasPaginas: string[] = [];
-
-    const imagenLiviana = await paginaParaGuardar(buffer);
-    await this.subirArchivo(rutaOriginal, imagenLiviana, 'image/webp');
-    subidos.push(rutaOriginal);
-    rutasPaginas.push(rutaOriginal);
+    try {
+      for (let i = 0; i < imagenesPaginas.length; i++) {
+        const ruta = `${base}_pag_${i + 1}.webp`;
+        await this.subirArchivo(ruta, await paginaParaGuardar(imagenesPaginas[i]), 'image/webp');
+        subidos.push(ruta);
+        rutasPaginas.push(ruta);
+      }
+    } catch (err) {
+      await this.limpiarStorage(subidos);
+      throw err;
+    }
+    const rutaOriginal = rutasPaginas[0];
 
     try {
       // 6. Lectura con el modelo, página por página, inyectando el contexto de correcciones aprendidas

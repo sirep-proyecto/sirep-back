@@ -72,7 +72,17 @@ async function descargarRutasComoImagenes(
       continue;
     }
 
-    const img = construirImagenEnvio(imagenes.length + 1, bytes);
+    // RP-TECH recibe las páginas en WebP (o JPEG). Una foto antigua guardada tal cual (PNG o JPG,
+    // a veces de varios MB) se convierte a WebP liviano antes de enviarla.
+    let pagina: Buffer = bytes;
+    if (tipoDeArchivo(bytes) !== 'image/webp') {
+      try {
+        pagina = await paginaParaGuardar(bytes);
+      } catch (e) {
+        return `No se pudo convertir la página ${imagenes.length + 1} a WebP: ${(e as Error).message}`;
+      }
+    }
+    const img = construirImagenEnvio(imagenes.length + 1, pagina);
     if (typeof img === 'string') return img;
     imagenes.push(img);
   }

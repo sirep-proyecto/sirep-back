@@ -120,6 +120,30 @@ describe('Envío a RP-TECH', () => {
     expect(cuerpo.escaneo.imagenes[0].tipo).toBe('image/webp');
   });
 
+  it('una foto antigua en PNG se convierte a WebP antes de enviarla (RP-TECH no recibe PNG)', async () => {
+    const pngFoto = await sharp({ create: { width: 30, height: 40, channels: 3, background: '#eeeeee' } }).png().toBuffer();
+    const { client } = supabaseFalso({ 'emp/foto_orig.png': pngFoto });
+    const fetchFalso = responder(201, { id: 'rt-3', resultado: 'creado' });
+    const f = fila({
+      escaneo: {
+        id: 'esc-3',
+        ruta_original: 'emp/foto_orig.png',
+        paginas: 1,
+        enviado_por: null,
+        estado: 'completo',
+        creado_en: '',
+        metadatos: { rutas_paginas: ['emp/foto_orig.png'] },
+      } as any,
+    });
+    await enviarReporte(client, f, CFG, fetchFalso as any);
+    const cuerpo = JSON.parse((fetchFalso.mock.calls[0] as any)[1].body);
+    const imagen = cuerpo.escaneo.imagenes[0];
+    expect(imagen.tipo).toBe('image/webp');
+    const bytes = Buffer.from(imagen.contenido_base64, 'base64');
+    expect(bytes.subarray(8, 12).toString()).toBe('WEBP');
+    expect(imagen.sha256).toBe(createHash('sha256').update(bytes).digest('hex'));
+  });
+
   it('si falta la columna rptech_id igual lo marca enviado (no queda "Por enviar")', async () => {
     const { client, updates } = supabaseFalso(WEBP_1, true);
     const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);

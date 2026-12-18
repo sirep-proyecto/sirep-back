@@ -132,13 +132,13 @@ export class TelegramService {
         await this.enviarMensaje(
           chatId,
           `👋 <b>Bienvenido al Bot de SIREP</b>\n\n` +
-          `Envía el reporte técnico escaneado como <b>imagen</b> (JPG, PNG o WebP), a 300 dpi.\n` +
-          `Puedes poner el N° de reporte en el mensaje o en el nombre del archivo (ej: <code>000845.jpg</code>).`,
+          `Envía el reporte técnico escaneado en <b>PDF</b> (anverso y reverso en un solo archivo) o en <b>foto</b>, a 300 dpi.\n` +
+          `Puedes poner el N° de reporte en el mensaje o en el nombre del archivo (ej: <code>000845.pdf</code>).`,
         );
         return;
       }
 
-      await this.enviarMensaje(chatId, `🖼️ Por favor envía la imagen escaneada del reporte técnico (JPG, PNG o WebP) para procesarlo.`);
+      await this.enviarMensaje(chatId, `📄 Por favor envía el escaneo del reporte técnico (PDF o foto) para procesarlo.`);
       return;
     }
 
@@ -146,12 +146,9 @@ export class TelegramService {
     const mimetype = message.document?.mime_type || (filename.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
     const caption = message.caption || message.text;
 
-    // Se rechaza antes de descargar: PDF, Word, Excel, etc. Solo se aceptan imágenes escaneadas.
-    if (message.document && (!mimetype.startsWith('image/') || filename.toLowerCase().endsWith('.pdf'))) {
-      await this.enviarMensaje(
-        chatId,
-        `⚠️ Solo puedo procesar <b>imágenes</b> escaneadas (JPG, PNG o WebP); ya no se admiten archivos PDF. Recibí un archivo de tipo <code>${escaparHtml(mimetype)}</code>.`,
-      );
+    // Se rechaza antes de descargar: Word, Excel, etc. no son reportes escaneados
+    if (message.document && mimetype !== 'application/pdf' && !mimetype.startsWith('image/')) {
+      await this.enviarMensaje(chatId, `⚠️ Solo puedo procesar <b>PDF</b> o <b>imágenes</b> (JPG, PNG). Recibí un archivo de tipo <code>${escaparHtml(mimetype)}</code>.`);
       return;
     }
 
